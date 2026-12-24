@@ -84,13 +84,9 @@ Evaluated on 6-chunk streaming (`768 × 448`, `229` frames / `72` latent frames,
 4. **Temporal skeleton beats sliding window on pixel fidelity**: Adding first-frame anchor + uniform temporal bins lifts Tail SSIM to **`0.2427`** — highest among all budgeted methods, beating `recent_b6` (`0.2279`), and even `visual_shared_b3` (`6.73 GiB`, `-79.2%` KV) outperforms `recent_b6`, `tubelet_shared_b6`, `frame_perlayer_b6`, and `token_topk_b6` on Tail SSIM.
 5. **Honest boundary on `vnorm`**: Unlike Qwen3.5 where `<|vision_end|>` delimiter sinks have `‖V‖₂` orders of magnitude lower, MiniMax-H3's QKNorm video latents exhibit milder low-`‖V‖₂` sinks that largely average out when summed across 336 spatial patches per frame (`visual_shared_b6 == vs_novnorm_b6`). Value-norm weighting acts as a zero-cost guardrail; **3D-RoPE frame granularity, 50-layer cross-layer alignment, and temporal skeleton** drive the primary gains.
 
-## Visual Comparison
+## Visual Comparison (`overlap_lat=2` + Progressive Storyboard)
 
-![Visual Comparison Contact Sheet](assets/fig4_contact_sheet.png)
-
-### Seamless Motion Fix (`overlap_lat=2` + Progressive Storyboard)
-
-Repeating a single action prompt across chunks with 1-frame static keyframe boundaries can cause repeated action triggers and direction reversals at seams. Enabling **in-phase clean-prefix clamping** (`--overlap-lat 2`, matching MiniMax-H3's `(1, 4)` VAE temporal stride = 5 pixel frames of real motion velocity pinned at `t = 1.0`) together with progressive per-chunk storyboard prompts (`--scene raincoat_story`) and a fixed global RoPE time origin eliminates seam reversals and lifts far-tail fidelity dramatically (`4 chunks / 209 frames / 8.7s`, single-pass continuous VAE decode):
+Repeating a single action prompt across chunks with 1-frame static keyframe boundaries causes repeated action triggers and direction reversals at chunk seams. Enabling **in-phase clean-prefix clamping** (`--overlap-lat 2`, matching MiniMax-H3's `(1, 4)` VAE temporal stride = 5 pixel frames of real motion velocity pinned at `t = 1.0`) together with progressive per-chunk storyboard prompts (`--scene raincoat_story`) and a fixed global RoPE time origin eliminates seam reversals and lifts far-tail fidelity dramatically (`4 chunks / 209 frames / 8.7s`, single-pass continuous VAE decode):
 
 | Run (`raincoat_story`, `overlap_lat=2`) | KV Cache | Resident Peak | Tail PSNR | Tail SSIM | Tail LatCos | Tail RMSE |
 |---|---:|---:|---:|---:|---:|---:|
