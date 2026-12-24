@@ -1,5 +1,7 @@
 # H3-StreamKV
 
+[![Follow on X](https://img.shields.io/badge/X-@kailunchen5-000000?style=flat&logo=x)](https://x.com/kailunchen5)
+
 Training-free chunked causal streaming and `visual_shared` KV-cache retention for **MiniMax-H3 (33B MMDiT)**, adapting the core mechanisms from [`RenaGao/streaming_memory_training#1`](https://github.com/RenaGao/streaming_memory_training/pull/1) from Qwen3.5 streaming video understanding to 3D-RoPE long-video generation.
 
 ## Background
