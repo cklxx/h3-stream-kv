@@ -1,0 +1,5 @@
+{"num_chunks": 1, "status": "OK", "total_latent_frames": 17, "peak_alloc_gib": 70.87, "peak_reserved_gib": 71.471, "final_kv_gib": 7.626}
+{"num_chunks": 2, "status": "OK", "total_latent_frames": 34, "peak_alloc_gib": 78.268, "peak_reserved_gib": 79.791, "final_kv_gib": 15.253}
+{"num_chunks": 3, "status": "OK", "total_latent_frames": 51, "peak_alloc_gib": 86.194, "peak_reserved_gib": 94.502, "final_kv_gib": 22.879}
+{"num_chunks": 4, "status": "OOM", "peak_alloc_gib": 93.364}
+{"num_chunks": 5, "status": "OOM", "peak_alloc_gib": 93.364}

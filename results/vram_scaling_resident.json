@@ -1,0 +1,482 @@
+{
+  "transformer_weights_gib": 61.73,
+  "width": 768,
+  "height": 448,
+  "chunk_frames": 56,
+  "max_chunks": 8,
+  "streaming_curves": {
+    "visual_shared_b8": {
+      "status": "OK",
+      "peak_vram_allocated_gib": 74.14,
+      "peak_vram_reserved_gib": 80.16,
+      "peak_kv_cache_gib": 11.215,
+      "final_kv_cache_gib": 3.589,
+      "per_chunk": [
+        {
+          "chunk": 0,
+          "total_latent_frames_so_far": 17,
+          "denoise_s": 7.976,
+          "prefill_s": 2.084,
+          "evict_ms": 738.3,
+          "kv_tokens_post_evict": 2688,
+          "kv_gib_pre_evict": 7.626,
+          "kv_gib_post_evict": 3.589,
+          "peak_alloc_gib": 70.87,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            15,
+            16
+          ]
+        },
+        {
+          "chunk": 1,
+          "total_latent_frames_so_far": 34,
+          "denoise_s": 9.268,
+          "prefill_s": 2.368,
+          "evict_ms": 679.6,
+          "kv_tokens_post_evict": 2688,
+          "kv_gib_pre_evict": 11.215,
+          "kv_gib_post_evict": 3.589,
+          "peak_alloc_gib": 74.138,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            3,
+            5,
+            15,
+            16,
+            32,
+            33
+          ]
+        },
+        {
+          "chunk": 2,
+          "total_latent_frames_so_far": 51,
+          "denoise_s": 9.262,
+          "prefill_s": 2.367,
+          "evict_ms": 679.56,
+          "kv_tokens_post_evict": 2688,
+          "kv_gib_pre_evict": 11.215,
+          "kv_gib_post_evict": 3.589,
+          "peak_alloc_gib": 74.14,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            15,
+            16,
+            33,
+            49,
+            50
+          ]
+        },
+        {
+          "chunk": 3,
+          "total_latent_frames_so_far": 68,
+          "denoise_s": 9.261,
+          "prefill_s": 2.359,
+          "evict_ms": 675.39,
+          "kv_tokens_post_evict": 2688,
+          "kv_gib_pre_evict": 11.215,
+          "kv_gib_post_evict": 3.589,
+          "peak_alloc_gib": 74.14,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            15,
+            16,
+            33,
+            66,
+            67
+          ]
+        },
+        {
+          "chunk": 4,
+          "total_latent_frames_so_far": 85,
+          "denoise_s": 9.208,
+          "prefill_s": 2.353,
+          "evict_ms": 675.46,
+          "kv_tokens_post_evict": 2688,
+          "kv_gib_pre_evict": 11.215,
+          "kv_gib_post_evict": 3.589,
+          "peak_alloc_gib": 74.14,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            15,
+            16,
+            33,
+            83,
+            84
+          ]
+        },
+        {
+          "chunk": 5,
+          "total_latent_frames_so_far": 102,
+          "denoise_s": 9.208,
+          "prefill_s": 2.353,
+          "evict_ms": 675.54,
+          "kv_tokens_post_evict": 2688,
+          "kv_gib_pre_evict": 11.215,
+          "kv_gib_post_evict": 3.589,
+          "peak_alloc_gib": 74.14,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            15,
+            16,
+            33,
+            100,
+            101
+          ]
+        },
+        {
+          "chunk": 6,
+          "total_latent_frames_so_far": 119,
+          "denoise_s": 9.208,
+          "prefill_s": 2.353,
+          "evict_ms": 675.67,
+          "kv_tokens_post_evict": 2688,
+          "kv_gib_pre_evict": 11.215,
+          "kv_gib_post_evict": 3.589,
+          "peak_alloc_gib": 74.14,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            15,
+            16,
+            33,
+            117,
+            118
+          ]
+        },
+        {
+          "chunk": 7,
+          "total_latent_frames_so_far": 136,
+          "denoise_s": 9.207,
+          "prefill_s": 2.353,
+          "evict_ms": 675.71,
+          "kv_tokens_post_evict": 2688,
+          "kv_gib_pre_evict": 11.215,
+          "kv_gib_post_evict": 3.589,
+          "peak_alloc_gib": 74.14,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            15,
+            16,
+            33,
+            134,
+            135
+          ]
+        }
+      ]
+    },
+    "visual_shared_b12": {
+      "status": "OK",
+      "peak_vram_allocated_gib": 75.933,
+      "peak_vram_reserved_gib": 79.939,
+      "peak_kv_cache_gib": 13.01,
+      "final_kv_cache_gib": 5.383,
+      "per_chunk": [
+        {
+          "chunk": 0,
+          "total_latent_frames_so_far": 17,
+          "denoise_s": 7.395,
+          "prefill_s": 2.061,
+          "evict_ms": 664.36,
+          "kv_tokens_post_evict": 4032,
+          "kv_gib_pre_evict": 7.626,
+          "kv_gib_post_evict": 5.383,
+          "peak_alloc_gib": 70.87,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "chunk": 1,
+          "total_latent_frames_so_far": 34,
+          "denoise_s": 9.645,
+          "prefill_s": 2.457,
+          "evict_ms": 714.36,
+          "kv_tokens_post_evict": 4032,
+          "kv_gib_pre_evict": 13.01,
+          "kv_gib_post_evict": 5.383,
+          "peak_alloc_gib": 75.933,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            3,
+            5,
+            6,
+            8,
+            14,
+            15,
+            16,
+            31,
+            32,
+            33
+          ]
+        },
+        {
+          "chunk": 2,
+          "total_latent_frames_so_far": 51,
+          "denoise_s": 9.645,
+          "prefill_s": 2.457,
+          "evict_ms": 714.22,
+          "kv_tokens_post_evict": 4032,
+          "kv_gib_pre_evict": 13.01,
+          "kv_gib_post_evict": 5.383,
+          "peak_alloc_gib": 75.933,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            6,
+            14,
+            15,
+            16,
+            31,
+            33,
+            48,
+            49,
+            50
+          ]
+        },
+        {
+          "chunk": 3,
+          "total_latent_frames_so_far": 68,
+          "denoise_s": 9.645,
+          "prefill_s": 2.457,
+          "evict_ms": 714.26,
+          "kv_tokens_post_evict": 4032,
+          "kv_gib_pre_evict": 13.01,
+          "kv_gib_post_evict": 5.383,
+          "peak_alloc_gib": 75.933,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            6,
+            14,
+            15,
+            16,
+            31,
+            33,
+            65,
+            66,
+            67
+          ]
+        },
+        {
+          "chunk": 4,
+          "total_latent_frames_so_far": 85,
+          "denoise_s": 9.645,
+          "prefill_s": 2.456,
+          "evict_ms": 714.34,
+          "kv_tokens_post_evict": 4032,
+          "kv_gib_pre_evict": 13.01,
+          "kv_gib_post_evict": 5.383,
+          "peak_alloc_gib": 75.933,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            6,
+            14,
+            15,
+            16,
+            31,
+            65,
+            82,
+            83,
+            84
+          ]
+        },
+        {
+          "chunk": 5,
+          "total_latent_frames_so_far": 102,
+          "denoise_s": 9.644,
+          "prefill_s": 2.457,
+          "evict_ms": 714.37,
+          "kv_tokens_post_evict": 4032,
+          "kv_gib_pre_evict": 13.01,
+          "kv_gib_post_evict": 5.383,
+          "peak_alloc_gib": 75.933,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            6,
+            14,
+            15,
+            16,
+            31,
+            65,
+            99,
+            100,
+            101
+          ]
+        },
+        {
+          "chunk": 6,
+          "total_latent_frames_so_far": 119,
+          "denoise_s": 9.644,
+          "prefill_s": 2.457,
+          "evict_ms": 714.15,
+          "kv_tokens_post_evict": 4032,
+          "kv_gib_pre_evict": 13.01,
+          "kv_gib_post_evict": 5.383,
+          "peak_alloc_gib": 75.933,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            6,
+            14,
+            15,
+            16,
+            31,
+            65,
+            116,
+            117,
+            118
+          ]
+        },
+        {
+          "chunk": 7,
+          "total_latent_frames_so_far": 136,
+          "denoise_s": 9.645,
+          "prefill_s": 2.457,
+          "evict_ms": 714.21,
+          "kv_tokens_post_evict": 4032,
+          "kv_gib_pre_evict": 13.01,
+          "kv_gib_post_evict": 5.383,
+          "peak_alloc_gib": 75.933,
+          "cross_layer_jaccard": 1.0,
+          "kept_frame_ids": [
+            0,
+            1,
+            5,
+            6,
+            14,
+            15,
+            16,
+            65,
+            118,
+            133,
+            134,
+            135
+          ]
+        }
+      ]
+    },
+    "full_kv": {
+      "status": "OOM_AT_CHUNK_1",
+      "oom_chunk": 1,
+      "max_fitted_chunks": 0,
+      "per_chunk": []
+    }
+  },
+  "native_curve": [
+    {
+      "chunk_equiv": 1,
+      "total_pixel_frames": 56,
+      "total_latent_frames": 17,
+      "status": "OK",
+      "peak_vram_allocated_gib": 62.92,
+      "peak_vram_reserved_gib": 63.623,
+      "sec_per_step": 1.848
+    },
+    {
+      "chunk_equiv": 2,
+      "total_pixel_frames": 124,
+      "total_latent_frames": 37,
+      "status": "OK",
+      "peak_vram_allocated_gib": 64.084,
+      "peak_vram_reserved_gib": 65.283,
+      "sec_per_step": 4.884
+    },
+    {
+      "chunk_equiv": 3,
+      "total_pixel_frames": 175,
+      "total_latent_frames": 52,
+      "status": "OK",
+      "peak_vram_allocated_gib": 64.963,
+      "peak_vram_reserved_gib": 66.83,
+      "sec_per_step": 7.817
+    },
+    {
+      "chunk_equiv": 4,
+      "total_pixel_frames": 226,
+      "total_latent_frames": 67,
+      "status": "OK",
+      "peak_vram_allocated_gib": 65.84,
+      "peak_vram_reserved_gib": 68.211,
+      "sec_per_step": 11.427
+    },
+    {
+      "chunk_equiv": 5,
+      "total_pixel_frames": 294,
+      "total_latent_frames": 87,
+      "status": "OK",
+      "peak_vram_allocated_gib": 67.008,
+      "peak_vram_reserved_gib": 69.658,
+      "sec_per_step": 17.049
+    },
+    {
+      "chunk_equiv": 6,
+      "total_pixel_frames": 345,
+      "total_latent_frames": 102,
+      "status": "OK",
+      "peak_vram_allocated_gib": 67.881,
+      "peak_vram_reserved_gib": 71.441,
+      "sec_per_step": 21.952
+    },
+    {
+      "chunk_equiv": 8,
+      "total_pixel_frames": 464,
+      "total_latent_frames": 137,
+      "status": "OK",
+      "peak_vram_allocated_gib": 69.926,
+      "peak_vram_reserved_gib": 74.041,
+      "sec_per_step": 35.704
+    }
+  ]
+}

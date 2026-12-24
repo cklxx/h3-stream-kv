@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "h3-stream-kv"
+version = "0.1.0"
+description = "Training-free chunked causal streaming and visual_shared KV-cache retention for MiniMax-H3 (33B MMDiT)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.4.0",
+    "numpy>=1.24.0",
+    "pillow>=10.0.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["h3_stream_kv*"]

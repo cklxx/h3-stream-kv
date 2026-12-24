@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.pt
+*.mp4
+outputs/
+.pytest_cache/
+.DS_Store
+*.egg-info/
+dist/
+build/
