@@ -25,10 +25,35 @@ PROMPTS = {
         "amber light spilling onto the wet sidewalk. Cinematic handheld camera tracking smoothly inside."
     ),
     "cyberpunk": (
-        "A lone courier wearing a weathered crimson leather jacket walks steadily down a narrow "
+        "A lone courier wearing a weathered crimson leather jacket walks steadily forward down a narrow "
         "neon-lit Tokyo alley in light drizzle, passing glowing ramen lanterns and steaming vents, "
-        "reflections shimmering on wet asphalt. Smooth continuous Steadicam tracking shot."
+        "reflections shimmering on wet asphalt. Smooth continuous forward Steadicam tracking shot."
     ),
+}
+
+STORYBOARDS = {
+    "raincoat_story": [
+        (
+            "The woman in the bright yellow raincoat gently pushes open the heavy wooden glass cafe door "
+            "inward and steps inside out of the pouring night rain into the warm amber cafe. "
+            "Smooth continuous handheld camera following her forward through the doorway."
+        ),
+        (
+            "Continuing smoothly inside the warm amber cafe, the wooden glass door swings shut behind her "
+            "as the woman in the bright yellow raincoat walks calmly forward past small wooden tables "
+            "under warm hanging pendant lights."
+        ),
+        (
+            "Continuing smoothly inside the cozy warm-lit cafe, the woman in the bright yellow raincoat "
+            "lowers her hood and walks steadily toward the wooden coffee counter, warm golden bokeh "
+            "and soft cafe ambiance around her."
+        ),
+        (
+            "Continuing smoothly inside the warm amber cafe, the woman in the bright yellow raincoat "
+            "pauses calmly by the wooden counter looking toward the glowing espresso machine and pastries, "
+            "raindrops softly visible on the cafe windows in the background."
+        ),
+    ],
 }
 
 
@@ -78,7 +103,7 @@ def main() -> None:
     p.add_argument("--recent-frames", type=int, default=3)
     p.add_argument("--cov-frac", type=float, default=0.25)
     p.add_argument("--vnorm-pow", type=float, default=1.0)
-    p.add_argument("--scene", choices=list(PROMPTS.keys()), default="raincoat")
+    p.add_argument("--scene", choices=list(PROMPTS.keys()) + list(STORYBOARDS.keys()), default="raincoat")
     p.add_argument("--anchor-image", default="")
     p.add_argument("--prompt-cache", default="outputs/prompt_cache.pt")
     p.add_argument("--model-root", default="MiniMaxAI/MiniMax-H3")
@@ -88,6 +113,7 @@ def main() -> None:
     p.add_argument("--height", type=int, default=448)
     p.add_argument("--chunk-frames", type=int, default=56)  # 17*3+5 = 56 px -> 17 latent frames
     p.add_argument("--num-chunks", type=int, default=5)
+    p.add_argument("--overlap-lat", type=int, default=0, help="Clean prefix overlap frames (2 = exact (1,4) VAE phase)")
     p.add_argument("--steps", type=int, default=16)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--offload", action="store_true", help="Enable block-level transformer CPU offload")
@@ -99,13 +125,13 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
 
     anchor = None
-    if args.scene == "raincoat" and args.anchor_image and Path(args.anchor_image).exists():
+    if args.scene in ("raincoat", "raincoat_story") and args.anchor_image and Path(args.anchor_image).exists():
         anchor = Image.open(args.anchor_image).convert("RGB")
 
     print(
         f"[{args.run_name}] Starting mode={args.mode} algo={args.algo} B={args.budget_frames} "
         f"res={args.width}x{args.height} chunks={args.num_chunks}x{args.chunk_frames}px "
-        f"steps={args.steps} offload={args.offload}",
+        f"overlap={args.overlap_lat} steps={args.steps} offload={args.offload}",
         flush=True,
     )
     runner = H3StreamingRunner(
@@ -116,8 +142,20 @@ def main() -> None:
         tmp_index_dir=f"/tmp/h3_idx_{args.run_name}",
     )
 
-    prompt = PROMPTS[args.scene]
-    prompt_embeds, text_tags = runner.encode_prompt(prompt, cache_path=args.prompt_cache)
+    chunk_prompts = None
+    if args.scene in STORYBOARDS:
+        sb = STORYBOARDS[args.scene]
+        cp_base = Path(args.prompt_cache)
+        chunk_prompts = [
+            runner.encode_prompt(
+                pr, cache_path=cp_base.with_name(f"{cp_base.stem}_c{idx}{cp_base.suffix}")
+            )
+            for idx, pr in enumerate(sb)
+        ]
+        prompt_embeds, text_tags = chunk_prompts[0]
+    else:
+        prompt = PROMPTS[args.scene]
+        prompt_embeds, text_tags = runner.encode_prompt(prompt, cache_path=args.prompt_cache)
 
     if args.mode == "native":
         total_px = args.chunk_frames * args.num_chunks - (args.num_chunks - 1)
@@ -155,6 +193,8 @@ def main() -> None:
             anchor_image=anchor,
             use_history_kv=(args.mode != "i2v_no_kv"),
             decode=True,
+            overlap_lat=args.overlap_lat,
+            chunk_prompts=chunk_prompts,
         )
 
     # Save sampled keyframes (every 4th frame) + full latents for exact pairwise comparison

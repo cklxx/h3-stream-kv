@@ -88,6 +88,18 @@ Evaluated on 6-chunk streaming (`768 × 448`, `229` frames / `72` latent frames,
 
 ![Visual Comparison Contact Sheet](assets/fig4_contact_sheet.png)
 
+### Seamless Motion Fix (`overlap_lat=2` + Progressive Storyboard)
+
+Repeating a single action prompt across chunks with 1-frame static keyframe boundaries can cause repeated action triggers and direction reversals at seams. Enabling **in-phase clean-prefix clamping** (`--overlap-lat 2`, matching MiniMax-H3's `(1, 4)` VAE temporal stride = 5 pixel frames of real motion velocity pinned at `t = 1.0`) together with progressive per-chunk storyboard prompts (`--scene raincoat_story`) and a fixed global RoPE time origin eliminates seam reversals and lifts far-tail fidelity dramatically (`4 chunks / 209 frames / 8.7s`, single-pass continuous VAE decode):
+
+| Run (`raincoat_story`, `overlap_lat=2`) | KV Cache | Resident Peak | Tail PSNR | Tail SSIM | Tail LatCos | Tail RMSE |
+|---|---:|---:|---:|---:|---:|---:|
+| `story_full_kv` (upper bound) | 27.81 GiB | 95.10 GiB* | – | – | 1.0000 | 0.0000 |
+| **`story_vs_b8` (`H3-VisualShared`) ★** | **10.32 GiB (-62.9%)** | **73.64 GiB** | **21.77 dB** | **0.7827** | **0.9651** | **0.3015** |
+| `story_i2v_no_kv` (control) | 0.00 GiB | 62.97 GiB | 13.72 dB | 0.4499 | 0.7359 | 0.8061 |
+
+![Seamless Storyboard Comparison](assets/fig5_story_coherent.png)
+
 ## Reproduction
 
 ```bash

@@ -214,6 +214,7 @@ class H3StreamingRunner:
         num_audio_latents: int,
         global_frame_offset: int,
         has_first_cond: bool,
+        rope_time_origin: float | None = None,
     ) -> dict[str, Any]:
         """Build `[text | (optional first keyframe) | audio | target video]` packed layout
         with exact continuous global 3D-RoPE temporal coordinates."""
@@ -237,8 +238,10 @@ class H3StreamingRunner:
         video_start = audio_start + num_audio_rows
 
         # Compute full global temporal grid up to global_frame_offset + num_latent_frames
+        # Use a fixed clock origin across chunks when progressive per-chunk prompts vary in length.
+        t_origin = float(num_text_tokens) if rope_time_origin is None else float(rope_time_origin)
         total_f = global_frame_offset + num_latent_frames
-        full_t_grid = _temporal_position_grid(total_f, float(num_text_tokens))
+        full_t_grid = _temporal_position_grid(total_f, t_origin)
         chunk_t_grid = full_t_grid[global_frame_offset:total_f]
 
         frame_grid, width_grid = _frame_position_grid(latent_height, latent_width, patch_h, patch_w)
@@ -303,8 +306,16 @@ class H3StreamingRunner:
         stream_state: StreamKVState | None = None,
         score_step_stride: int = 2,
         record_sink_step: int | None = None,
+        prefix_clean_latents: torch.Tensor | None = None,
+        rope_time_origin: float | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, dict[str, Any]]:
-        """Denoise one chunk (native or attending to StreamKVState.cache)."""
+        """Denoise one chunk (native or attending to StreamKVState.cache).
+
+        When ``prefix_clean_latents`` of shape ``(1, C, K, H_lat, W_lat)`` is supplied,
+        the leading ``K`` target latent frames are clamped to clean ``t = 1.0``
+        (Diffusion-Forcing / RePaint prefix conditioning) to preserve exact motion
+        velocity and direction across chunk seams.
+        """
         from diffusers.modular_pipelines.minimax_h3.before_denoise import (
             MiniMaxH3SetTimestepsStep,
             patchify_video_latents,
@@ -327,6 +338,7 @@ class H3StreamingRunner:
             num_audio_latents=num_audio_latents,
             global_frame_offset=global_frame_offset,
             has_first_cond=cond_latent is not None,
+            rope_time_origin=rope_time_origin,
         )
 
         # Fresh schedulers per chunk
@@ -342,6 +354,17 @@ class H3StreamingRunner:
             device=self.device,
             dtype=torch.bfloat16,
         )
+
+        prefix_rows_count = 0
+        if prefix_clean_latents is not None:
+            k_pref = int(prefix_clean_latents.shape[2])
+            if k_pref > 0:
+                pref_rows = patchify_video_latents(
+                    prefix_clean_latents.to(self.device, dtype=torch.bfloat16), patch_size
+                )
+                prefix_rows_count = int(pref_rows.shape[0])
+                target_video[:prefix_rows_count] = pref_rows
+
         if cond_latent is not None:
             cond_rows = patchify_video_latents(
                 cond_latent.to(self.device, dtype=torch.bfloat16), patch_size
@@ -359,21 +382,23 @@ class H3StreamingRunner:
         prompt_dev = prompt_embeds.to(self.device, dtype=torch.bfloat16)
 
         num_cond_rows = layout["num_condition_video_rows"]
+        num_clamped_rows = num_cond_rows + prefix_rows_count
         num_text = int(text_token_tags.shape[0])
 
-        # Build per-step timestep plans
+        # Build per-step timestep plans (clamped prefix rows stay clean at t=1.0)
+        cond_ts_val = 1.0 if prefix_rows_count > 0 else float(self.pipe.keyframe_noise_aug)
         row_plans = [
             tuple(
                 t.to(self.device)
                 for t in MiniMaxH3SetTimestepsStep.build_row_timesteps(
                     layout["video_indices"],
                     layout["audio_indices"],
-                    num_cond_rows,
+                    num_clamped_rows,
                     0,
                     num_text,
                     float(vt),
                     float(at),
-                    max(float(vt), float(self.pipe.keyframe_noise_aug)),
+                    max(float(vt), cond_ts_val),
                     1.0,
                 )
             )
@@ -407,10 +432,10 @@ class H3StreamingRunner:
                 return_dict=True,
             )
 
-            video_latents[num_cond_rows:] = vid_sched.step(
-                out.sample[0, num_cond_rows:].float(),
+            video_latents[num_clamped_rows:] = vid_sched.step(
+                out.sample[0, num_clamped_rows:].float(),
                 vt,
-                video_latents[num_cond_rows:],
+                video_latents[num_clamped_rows:],
                 return_dict=False,
             )[0]
             audio_latents = aud_sched.step(
@@ -444,8 +469,15 @@ class H3StreamingRunner:
         clean_audio_rows: torch.Tensor,
         global_frame_offset: int,
         stream_state: StreamKVState,
+        skip_leading_frames: int = 0,
+        rope_time_origin: float | None = None,
     ) -> float:
-        """Run a single clean (t = 1.0) forward pass to populate 50-layer History KV Cache."""
+        """Run a single clean (t = 1.0) forward pass to populate 50-layer History KV Cache.
+
+        If ``skip_leading_frames > 0``, the full chunk runs in the forward pass for clean
+        context, but only frames ``skip_leading_frames:`` are appended to the cache so
+        overlapping boundary frames are never duplicated.
+        """
         from diffusers.modular_pipelines.minimax_h3.before_denoise import (
             MiniMaxH3SetTimestepsStep,
             patchify_video_latents,
@@ -464,6 +496,7 @@ class H3StreamingRunner:
             num_audio_latents=num_audio_latents,
             global_frame_offset=global_frame_offset,
             has_first_cond=False,
+            rope_time_origin=rope_time_origin,
         )
 
         video_rows = patchify_video_latents(clean_video_5d.to(self.device, dtype=torch.bfloat16), patch_size)
@@ -482,11 +515,16 @@ class H3StreamingRunner:
             )
         )
 
+        rpf = layout["rows_per_frame"]
+        v_start = layout["video_slice"].start + skip_leading_frames * rpf
+        v_stop = layout["video_slice"].stop
         stream_state.mode = "prefill_clean"
         stream_state.collect_scores = False
         stream_state.record_native_sink_diag = False
-        stream_state.curr_video_slice = layout["video_slice"]
-        stream_state.curr_frame_ids = list(range(global_frame_offset, global_frame_offset + num_latent_frames))
+        stream_state.curr_video_slice = slice(v_start, v_stop)
+        stream_state.curr_frame_ids = list(
+            range(global_frame_offset + skip_leading_frames, global_frame_offset + num_latent_frames)
+        )
 
         t0 = time.monotonic()
         self.pipe.transformer(
@@ -618,15 +656,25 @@ class H3StreamingRunner:
         hist_attn_bias: float = 0.0,
         score_step_stride: int = 2,
         decode: bool = True,
+        overlap_lat: int = 0,
+        chunk_prompts: list[tuple[torch.Tensor, torch.Tensor]] | None = None,
     ) -> tuple[list[Image.Image], torch.Tensor, RunMetrics]:
-        """Run chunked causal streaming generation with 50-layer History KV Cache."""
+        """Run chunked causal streaming generation with 50-layer History KV Cache.
+
+        Args:
+            overlap_lat: Number of clean latent frames carried over from the end of
+                Chunk ``c-1`` into the start of Chunk ``c`` at ``t = 1.0`` (Diffusion-Forcing
+                prefix clamping). Use ``2`` (exact ``(1, 4)`` VAE phase match = 5 pixel frames)
+                for smooth motion velocity & direction continuity across chunk seams.
+            chunk_prompts: Optional list of ``(prompt_embeds, text_token_tags)`` per chunk
+                for progressive multi-chunk storyboards instead of repeating one action prompt.
+        """
         from diffusers.modular_pipelines.minimax_h3.modular_pipeline import (
             align_num_frames,
             audio_latent_num_frames,
             video_latent_num_frames,
         )
 
-        # Align chunk size to exact 17n+5 (first chunk) or 17n (continuation chunks, 5 latent frames per 17 px)
         aligned_c0 = align_num_frames(chunk_pixel_frames, self.pipe.vae_frames_per_chunk, self.pipe.vae_latents_per_chunk)
         lat_c0 = video_latent_num_frames(aligned_c0, self.pipe.vae_frames_per_chunk, self.pipe.vae_latents_per_chunk)
         aud_c0 = audio_latent_num_frames(aligned_c0, self.pipe.fps)
@@ -655,7 +703,6 @@ class H3StreamingRunner:
         state = StreamKVState(cache=cache, mode="passthrough", hist_attn_bias=hist_attn_bias)
         originals = install_stream_kv_processors(self.pipe.transformer, state)
 
-        all_frames: list[Image.Image] = []
         all_latents: list[torch.Tensor] = []
         per_chunk_stats: list[dict[str, Any]] = []
         total_denoise_s = 0.0
@@ -664,38 +711,61 @@ class H3StreamingRunner:
         peak_kv_gib = 0.0
         global_frame_offset = 0
 
+        # Fixed RoPE time origin across all chunks (safe even when per-chunk prompt lengths differ)
+        rope_origin = float(
+            max(int(t.shape[0]) for _, t in chunk_prompts)
+            if chunk_prompts
+            else int(text_token_tags.shape[0])
+        )
+
         try:
             prev_last_lat = cond_lat_0
+            prev_overlap_lat: torch.Tensor | None = None
             for c_idx in range(num_chunks):
                 if c_idx == 0 or not use_history_kv:
                     state.mode = "passthrough"
                 else:
                     state.mode = "denoise_cached"
 
+                pe_c, tags_c = (
+                    chunk_prompts[min(c_idx, len(chunk_prompts) - 1)]
+                    if chunk_prompts
+                    else (prompt_embeds, text_token_tags)
+                )
+
+                # When overlap_lat > 0 on c_idx > 0, prefix_clean_latents clamps the first
+                # overlap_lat frames directly at t=1.0 (preserving motion velocity & direction),
+                # so no separate duplicate "first" keyframe anchor is needed.
+                use_prefix = (c_idx > 0 and overlap_lat > 0 and prev_overlap_lat is not None)
+                chunk_offset = global_frame_offset - (overlap_lat if use_prefix else 0)
+
                 vid_5d, aud_rows, info = self._denoise_single_chunk(
-                    prompt_embeds=prompt_embeds,
-                    text_token_tags=text_token_tags,
+                    prompt_embeds=pe_c,
+                    text_token_tags=tags_c,
                     num_latent_frames=lat_c0,
                     latent_height=lat_h,
                     latent_width=lat_w,
                     num_audio_latents=aud_c0,
-                    global_frame_offset=global_frame_offset,
-                    cond_latent=prev_last_lat,
+                    global_frame_offset=chunk_offset,
+                    cond_latent=(None if use_prefix else prev_last_lat),
                     num_inference_steps=num_inference_steps,
                     seed=seed + c_idx * 1009,
                     stream_state=state,
                     score_step_stride=score_step_stride,
+                    prefix_clean_latents=(prev_overlap_lat if use_prefix else None),
+                    rope_time_origin=rope_origin,
                 )
                 total_denoise_s += info["denoise_s"]
-                all_latents.append(vid_5d.cpu())
 
-                # Boundary condition for next chunk: clean last latent frame of this chunk
+                skip_lead = overlap_lat if use_prefix else 0
+                all_latents.append(vid_5d[:, :, skip_lead:, :, :].cpu())
+
+                # Prepare boundary handoff for next chunk
                 prev_last_lat = vid_5d[:, :, -1:, :, :].detach().cpu()
+                if overlap_lat > 0:
+                    prev_overlap_lat = vid_5d[:, :, -overlap_lat:, :, :].detach().cpu()
 
                 # Exact PR #1 Later-Use 2-tier lifecycle: [Store (B_store) | Recent Chunk (L_c)]
-                # 1. Evict PREVIOUS history [prev_store | chunk_{c-1}] ONLY AFTER Chunk c has
-                #    queried it across denoising steps and assigned genuine cross-chunk u_j scores!
-                # 2. Then prefill clean Chunk c as the intact Recent Window for Chunk c+1.
                 prefill_s = 0.0
                 evict_ms = 0.0
                 jacc = 1.0
@@ -713,12 +783,14 @@ class H3StreamingRunner:
                         cache.decay_scores(0.85)
 
                     prefill_s = self._prefill_clean_chunk(
-                        prompt_embeds=prompt_embeds,
-                        text_token_tags=text_token_tags,
+                        prompt_embeds=pe_c,
+                        text_token_tags=tags_c,
                         clean_video_5d=vid_5d,
                         clean_audio_rows=aud_rows,
-                        global_frame_offset=global_frame_offset,
+                        global_frame_offset=chunk_offset,
                         stream_state=state,
+                        skip_leading_frames=skip_lead,
+                        rope_time_origin=rope_origin,
                     )
                     total_prefill_s += prefill_s
                     post_evict_kv_gib = cache.total_gib()
@@ -726,7 +798,7 @@ class H3StreamingRunner:
                 else:
                     post_evict_kv_gib = 0.0
 
-                global_frame_offset += lat_c0
+                global_frame_offset += (lat_c0 - skip_lead)
 
                 chunk_peak_alloc = torch.cuda.max_memory_allocated(self.device) / (1024 ** 3)
                 per_chunk_stats.append(
@@ -744,13 +816,6 @@ class H3StreamingRunner:
                         "kept_frame_ids": kept_fids,
                     }
                 )
-
-                if decode:
-                    td = time.monotonic()
-                    chunk_imgs = self.decode_video_latents(vid_5d)
-                    total_decode_s += time.monotonic() - td
-                    # Drop duplicate boundary frame on c_idx > 0
-                    all_frames.extend(chunk_imgs if c_idx == 0 else chunk_imgs[1:])
         finally:
             restore_processors(self.pipe.transformer, originals)
 
@@ -759,6 +824,19 @@ class H3StreamingRunner:
         final_kv_gib = cache.total_gib()
         res_equiv = peak_alloc + (self.transformer_weights_gib if self.offload_transformer else 0.0)
         cat_latents = torch.cat(all_latents, dim=2)
+
+        # Decode concatenated unique latents in one continuous pass when overlap_lat > 0
+        # (preserves exact (1, 4, 4, 4, 4) VAE temporal continuity with zero chunk seams!)
+        all_frames: list[Image.Image] = []
+        if decode:
+            td = time.monotonic()
+            if overlap_lat > 0:
+                all_frames = self.decode_video_latents(cat_latents)
+            else:
+                for c_idx, c_lat in enumerate(all_latents):
+                    c_imgs = self.decode_video_latents(c_lat)
+                    all_frames.extend(c_imgs if c_idx == 0 else c_imgs[1:])
+            total_decode_s = time.monotonic() - td
 
         metrics = RunMetrics(
             algo=eviction_config.algo if use_history_kv else "i2v_no_kv",
