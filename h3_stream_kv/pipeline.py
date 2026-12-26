@@ -17,7 +17,7 @@ import json
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Collection
 
 import numpy as np
 import torch
@@ -26,6 +26,31 @@ from PIL import Image
 from .cache import H3HistoryKVCache
 from .eviction import EvictionConfig
 from .processor import StreamKVState, install_stream_kv_processors, restore_processors
+
+
+def is_scene_cut_chunk(
+    chunk_idx: int,
+    cut_chunks: Collection[int] | None = None,
+    reset_cond_on_prompt_change: bool = False,
+    prev_prompt: tuple[torch.Tensor, torch.Tensor] | None = None,
+    curr_prompt: tuple[torch.Tensor, torch.Tensor] | None = None,
+) -> bool:
+    """Return True when ``chunk_idx`` begins a new scene that should not inherit
+    first-frame boundary conditioning (``cond_latent`` / ``prefix_clean_latents``)
+    from the previous chunk."""
+    if chunk_idx <= 0:
+        return False
+    if cut_chunks is not None and chunk_idx in cut_chunks:
+        return True
+    if reset_cond_on_prompt_change and prev_prompt is not None and curr_prompt is not None:
+        prev_pe, prev_tags = prev_prompt
+        curr_pe, curr_tags = curr_prompt
+        if prev_pe is curr_pe and prev_tags is curr_tags:
+            return False
+        if prev_pe.shape != curr_pe.shape or prev_tags.shape != curr_tags.shape:
+            return True
+        return not (torch.equal(prev_pe, curr_pe) and torch.equal(prev_tags, curr_tags))
+    return False
 
 
 def _prepare_local_index_dir(model_root: Path, tmp_dir: Path) -> Path:
@@ -658,6 +683,8 @@ class H3StreamingRunner:
         decode: bool = True,
         overlap_lat: int = 0,
         chunk_prompts: list[tuple[torch.Tensor, torch.Tensor]] | None = None,
+        cut_chunks: Collection[int] | None = None,
+        reset_cond_on_prompt_change: bool = False,
     ) -> tuple[list[Image.Image], torch.Tensor, RunMetrics]:
         """Run chunked causal streaming generation with 50-layer History KV Cache.
 
@@ -668,6 +695,11 @@ class H3StreamingRunner:
                 for smooth motion velocity & direction continuity across chunk seams.
             chunk_prompts: Optional list of ``(prompt_embeds, text_token_tags)`` per chunk
                 for progressive multi-chunk storyboards instead of repeating one action prompt.
+            cut_chunks: Optional collection of 0-based chunk indices that start after a hard
+                scene cut. At these boundaries, previous-chunk pixel anchors (``cond_latent``
+                and ``prefix_clean_latents``) are omitted while History KV Cache remains active.
+            reset_cond_on_prompt_change: If True, automatically treat any chunk whose
+                ``chunk_prompts`` entry differs from the preceding chunk as a scene cut.
         """
         from diffusers.modular_pipelines.minimax_h3.modular_pipeline import (
             align_num_frames,
@@ -721,6 +753,8 @@ class H3StreamingRunner:
         try:
             prev_last_lat = cond_lat_0
             prev_overlap_lat: torch.Tensor | None = None
+            prev_prompt_pair: tuple[torch.Tensor, torch.Tensor] | None = None
+            cut_chunk_set = set(cut_chunks) if cut_chunks is not None else None
             for c_idx in range(num_chunks):
                 if c_idx == 0 or not use_history_kv:
                     state.mode = "passthrough"
@@ -732,11 +766,25 @@ class H3StreamingRunner:
                     if chunk_prompts
                     else (prompt_embeds, text_token_tags)
                 )
+                curr_prompt_pair = (pe_c, tags_c)
+                is_cut = is_scene_cut_chunk(
+                    chunk_idx=c_idx,
+                    cut_chunks=cut_chunk_set,
+                    reset_cond_on_prompt_change=reset_cond_on_prompt_change,
+                    prev_prompt=prev_prompt_pair,
+                    curr_prompt=curr_prompt_pair,
+                )
 
-                # When overlap_lat > 0 on c_idx > 0, prefix_clean_latents clamps the first
-                # overlap_lat frames directly at t=1.0 (preserving motion velocity & direction),
-                # so no separate duplicate "first" keyframe anchor is needed.
-                use_prefix = (c_idx > 0 and overlap_lat > 0 and prev_overlap_lat is not None)
+                # When overlap_lat > 0 on c_idx > 0 (and not a hard scene cut), prefix_clean_latents
+                # clamps the first overlap_lat frames directly at t=1.0 (preserving motion velocity
+                # & direction), so no separate duplicate "first" keyframe anchor is needed.
+                use_prefix = (
+                    c_idx > 0
+                    and not is_cut
+                    and overlap_lat > 0
+                    and prev_overlap_lat is not None
+                )
+                chunk_cond_lat = None if (use_prefix or is_cut) else prev_last_lat
                 chunk_offset = global_frame_offset - (overlap_lat if use_prefix else 0)
 
                 vid_5d, aud_rows, info = self._denoise_single_chunk(
@@ -747,7 +795,7 @@ class H3StreamingRunner:
                     latent_width=lat_w,
                     num_audio_latents=aud_c0,
                     global_frame_offset=chunk_offset,
-                    cond_latent=(None if use_prefix else prev_last_lat),
+                    cond_latent=chunk_cond_lat,
                     num_inference_steps=num_inference_steps,
                     seed=seed + c_idx * 1009,
                     stream_state=state,
@@ -762,6 +810,7 @@ class H3StreamingRunner:
 
                 # Prepare boundary handoff for next chunk
                 prev_last_lat = vid_5d[:, :, -1:, :, :].detach().cpu()
+                prev_prompt_pair = curr_prompt_pair
                 if overlap_lat > 0:
                     prev_overlap_lat = vid_5d[:, :, -overlap_lat:, :, :].detach().cpu()
 

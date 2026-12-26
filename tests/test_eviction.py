@@ -10,6 +10,7 @@ from h3_stream_kv.eviction import (
     compute_vnorm_weighted_scores,
     select_history_indices,
 )
+from h3_stream_kv.pipeline import is_scene_cut_chunk
 
 
 def test_vnorm_suppresses_parasitic_sinks() -> None:
@@ -136,9 +137,31 @@ def test_exact_budget_and_physical_compaction_all_algos() -> None:
             assert cache.total_bytes() == expected_bytes, f"{algo}: physical bytes mismatch"
 
 
+def test_scene_cut_chunk_detection() -> None:
+    """Verify explicit cut_chunks and automatic prompt-change scene-cut detection."""
+    p_a = (torch.ones(1, 4, 8), torch.zeros(4, dtype=torch.long))
+    p_a_copy = (torch.ones(1, 4, 8), torch.zeros(4, dtype=torch.long))
+    p_b = (torch.zeros(1, 6, 8), torch.ones(6, dtype=torch.long))
+
+    # Default off: never triggers
+    assert not is_scene_cut_chunk(0, cut_chunks={0, 3})
+    assert not is_scene_cut_chunk(3, None, False, p_a, p_b)
+
+    # Explicit cut_chunks
+    assert not is_scene_cut_chunk(1, cut_chunks={3, 4}, prev_prompt=p_a, curr_prompt=p_b)
+    assert is_scene_cut_chunk(3, cut_chunks={3, 4}, prev_prompt=p_a, curr_prompt=p_a)
+    assert is_scene_cut_chunk(4, cut_chunks=[3, 4], prev_prompt=p_a, curr_prompt=p_b)
+
+    # Automatic prompt-change detection
+    assert not is_scene_cut_chunk(2, None, True, p_a, p_a)
+    assert not is_scene_cut_chunk(2, None, True, p_a, p_a_copy)
+    assert is_scene_cut_chunk(3, None, True, p_a, p_b)
+
+
 if __name__ == "__main__":
     test_vnorm_suppresses_parasitic_sinks()
     test_cross_layer_alignment_and_3d_rope_integrity()
     test_temporal_skeleton_prevents_myopia()
     test_exact_budget_and_physical_compaction_all_algos()
+    test_scene_cut_chunk_detection()
     print("ALL H3-StreamKV CPU UNIT TESTS PASSED!")
